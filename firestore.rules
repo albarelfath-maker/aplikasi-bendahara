@@ -1,0 +1,285 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny semua path yang tidak diizinkan secara eksplisit
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HELPERS (Phase 3) ====================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'bendaharapondok03@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ==================== VALIDATION BLUEPRINTS (Phase 2) ====================
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'roleLabel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'roleLabel', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.roleLabel is string
+        && data.roleLabel in ['PETUGAS', 'ADMIN']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSummaryMap(summary) {
+      return summary is map
+        && summary.keys().hasAll([
+          'totalPenerimaan', 'totalPengeluaran', 'saldoKas', 'saldoBank',
+          'totalSaldo', 'totalSetoran', 'totalTunggakan',
+          'receiptsCount', 'expensesCount', 'depositsCount', 'arrearsCount'
+        ])
+        && summary.keys().hasOnly([
+          'totalPenerimaan', 'totalPengeluaran', 'saldoKas', 'saldoBank',
+          'totalSaldo', 'totalSetoran', 'totalTunggakan',
+          'receiptsCount', 'expensesCount', 'depositsCount', 'arrearsCount'
+        ])
+        && summary.totalPenerimaan is number
+        && summary.totalPengeluaran is number
+        && summary.saldoKas is number
+        && summary.saldoBank is number
+        && summary.totalSaldo is number
+        && summary.totalSetoran is number
+        && summary.totalTunggakan is number
+        && summary.receiptsCount is number
+        && summary.expensesCount is number
+        && summary.depositsCount is number
+        && summary.arrearsCount is number;
+    }
+
+    function isValidLedgerDataMap(ledger) {
+      return ledger is map
+        && ledger.keys().hasAll([
+          'meta', 'settings', 'categories', 'receipts', 'expenses',
+          'deposits', 'arrears', 'inspections', 'reconciliations', 'schedules'
+        ])
+        && ledger.keys().hasOnly([
+          'meta', 'settings', 'categories', 'receipts', 'expenses',
+          'deposits', 'arrears', 'inspections', 'reconciliations', 'schedules'
+        ])
+        && ledger.meta is map
+        && ledger.settings is map
+        && ledger.categories is list && ledger.categories.size() <= 500
+        && ledger.receipts is list && ledger.receipts.size() <= 500
+        && ledger.expenses is list && ledger.expenses.size() <= 500
+        && ledger.deposits is list && ledger.deposits.size() <= 500
+        && ledger.arrears is list && ledger.arrears.size() <= 500
+        && ledger.inspections is list && ledger.inspections.size() <= 500
+        && ledger.reconciliations is list && ledger.reconciliations.size() <= 500
+        && ledger.schedules is list && ledger.schedules.size() <= 500;
+    }
+
+    function isValidCloudBackup(data, backupId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'ownerName', 'pondokName', 'note', 'status',
+          'summary', 'highlights', 'ledgerData', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'ownerName', 'pondokName', 'note', 'status',
+          'summary', 'highlights', 'ledgerData', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == backupId
+        && isValidId(data.ownerUid)
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 120
+        && data.pondokName is string
+        && data.pondokName.size() >= 1
+        && data.pondokName.size() <= 160
+        && data.note is string
+        && data.note.size() >= 1
+        && data.note.size() <= 300
+        && data.status is string
+        && data.status in ['ACTIVE', 'ARCHIVED']
+        && isValidSummaryMap(data.summary)
+        && data.highlights is list
+        && data.highlights.size() <= 20
+        && (data.highlights.size() == 0 || (data.highlights[0] is string && data.highlights[0].size() <= 200))
+        && isValidLedgerDataMap(data.ledgerData)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBackupRevision(data, backupId, revisionId) {
+      return data.keys().hasAll(['id', 'backupId', 'authorUid', 'action', 'detail', 'createdAt'])
+        && data.keys().hasOnly(['id', 'backupId', 'authorUid', 'action', 'detail', 'createdAt'])
+        && isValidId(data.id)
+        && data.id == revisionId
+        && isValidId(data.backupId)
+        && data.backupId == backupId
+        && isValidId(data.authorUid)
+        && data.action is string
+        && data.action in ['CREATED', 'VERIFIED', 'ARCHIVED', 'RESTORED']
+        && data.detail is string
+        && data.detail.size() >= 1
+        && data.detail.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. User Profiles (Tanpa PII — Split Collection)
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isOwner(userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().roleLabel == 'PETUGAS' || isAdmin());
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId)
+            && incoming().roleLabel == existing().roleLabel
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
+
+      // 2. PII Privat Pengguna (Master Gate -> parent user doc + atomicity existsAfter)
+      match /private/{docId} {
+        allow get: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && (isOwner(userId) || isAdmin())
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && isOwner(userId)
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            isAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']))
+          );
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    // 3. Admins Grant Collection (Read-only dari client, mencegah self-escalation)
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // 4. Cloud Backup Snapshots (Data Keuangan Pondok)
+    match /cloudBackups/{backupId} {
+      allow get: if isVerifiedUser()
+        && isValidId(backupId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser()
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(backupId)
+        && isValidCloudBackup(incoming(), backupId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'ACTIVE'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(backupId)
+        && isValidCloudBackup(incoming(), backupId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status != 'ARCHIVED' || isAdmin())
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'status', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(backupId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      // 5. Audit Revisions Subcollection (Master Gate via get() on parent cloudBackup)
+      match /revisions/{revisionId} {
+        allow get: if isVerifiedUser()
+          && isValidId(backupId)
+          && isValidId(revisionId)
+          && (
+            get(/databases/$(database)/documents/cloudBackups/$(backupId)).data.ownerUid == request.auth.uid ||
+            isAdmin()
+          );
+        allow list: if isVerifiedUser()
+          && (existing().authorUid == request.auth.uid || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(backupId)
+          && isValidId(revisionId)
+          && isValidBackupRevision(incoming(), backupId, revisionId)
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/cloudBackups/$(backupId))
+          && (
+            getAfter(/databases/$(database)/documents/cloudBackups/$(backupId)).data.ownerUid == request.auth.uid ||
+            isAdmin()
+          );
+        allow update, delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Sistem Keuangan Bendahara — PP Nurul Hidayah Alkhodijiyyah",
+  "description": "Aplikasi pembukuan, verifikasi silang tiga petugas, rekonsiliasi kas & bank, delapan buku administrasi, dan dua belas laporan keuangan Pondok Pesantren Nurul Hidayah Alkhodijiyyah.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

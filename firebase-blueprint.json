@@ -1,0 +1,243 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil publik non-PII akun Google petugas yang terhubung ke sinkronisasi cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID pemilik dokumen.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama tampilan akun Google.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "roleLabel": {
+          "type": "string",
+          "description": "Label peran sinkronisasi cloud.",
+          "enum": ["PETUGAS", "ADMIN"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp pembuatan profil."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp pembaruan profil terakhir."
+        }
+      },
+      "required": ["uid", "displayName", "roleLabel", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Data PII terisolasi (email Google terverifikasi) khusus pemilik akun atau admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID pemilik data privat.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Alamat email terverifikasi pemilik akun.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp pembaruan terakhir."
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Penanda hak administrator cloud Firestore berbasis dokumen.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu penetapan administrator."
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "CloudBackupSnapshot": {
+      "title": "CloudBackupSnapshot",
+      "description": "Snapshot cadangan pembukuan terstruktur Pondok Pesantren di Firestore tanpa file biner gambar.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID unik dokumen snapshot.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "UID pemilik snapshot yang membuat cadangan.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Nama petugas pembuat cadangan.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pondokName": {
+          "type": "string",
+          "description": "Nama lembaga pondok pesantren.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "note": {
+          "type": "string",
+          "description": "Catatan cadangan cloud.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "description": "Status siklus hidup snapshot (ARCHIVED terkunci kecuali admin).",
+          "enum": ["ACTIVE", "ARCHIVED"]
+        },
+        "summary": {
+          "type": "object",
+          "description": "Ringkasan metrik saldo dan jumlah catatan pembukuan."
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Daftar ringkas sorotan pembukuan (maksimal 20 item)."
+        },
+        "ledgerData": {
+          "type": "object",
+          "description": "Struktur map dan list pembukuan pondok tanpa blob gambar."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp pembuatan snapshot."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp pembaruan terakhir."
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "ownerName",
+        "pondokName",
+        "note",
+        "status",
+        "summary",
+        "highlights",
+        "ledgerData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BackupAuditNote": {
+      "title": "BackupAuditNote",
+      "description": "Catatan audit operasi pada suatu snapshot cadangan cloud.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID catatan audit.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "backupId": {
+          "type": "string",
+          "description": "ID snapshot cadangan induk.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "UID pembuat catatan audit.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "description": "Jenis aksi audit.",
+          "enum": ["CREATED", "VERIFIED", "ARCHIVED", "RESTORED"]
+        },
+        "detail": {
+          "type": "string",
+          "description": "Penjelasan ringkas aksi.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp catatan audit."
+        }
+      },
+      "required": ["id", "backupId", "authorUid", "action", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Profil non-PII pengguna Firebase Auth."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateInfo"
+      },
+      "description": "Data PII terisolasi (email terverifikasi) khusus pemilik akun atau admin."
+    },
+    "/admins/{userId}": {
+      "schema": {
+        "$ref": "#/entities/AdminGrant"
+      },
+      "description": "Koleksi penanda hak administrator Firestore."
+    },
+    "/cloudBackups/{backupId}": {
+      "schema": {
+        "$ref": "#/entities/CloudBackupSnapshot"
+      },
+      "description": "Snapshot cadangan pembukuan terstruktur pondok pesantren di cloud Firestore."
+    },
+    "/cloudBackups/{backupId}/revisions/{revisionId}": {
+      "schema": {
+        "$ref": "#/entities/BackupAuditNote"
+      },
+      "description": "Jejak audit terikat ke dokumen induk CloudBackupSnapshot."
+    }
+  }
+}
